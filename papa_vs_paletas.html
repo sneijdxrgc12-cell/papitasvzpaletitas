@@ -2,140 +2,471 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Papa vs Paletas</title>
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>🥔 Papa vs Paletas — Multijugador</title>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#17191f;color:#fff;font-family:Arial,sans-serif;overflow:hidden}
-#game{position:relative;width:100vw;height:100vh;background:linear-gradient(#20242c,#111318)}
-canvas{display:block;width:100%;height:100%}
-#hud{position:fixed;top:15px;left:15px;right:15px;display:flex;justify-content:space-between;pointer-events:none;font-weight:bold;font-size:20px;text-shadow:2px 2px #000}
-#start,#over{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);z-index:5}
-.panel{background:#252a33;border:2px solid #777;border-radius:18px;padding:30px;text-align:center;box-shadow:0 15px 50px #000}
-button{border:0;border-radius:12px;padding:13px 24px;background:#eee;color:#111;font-size:18px;font-weight:bold;cursor:pointer}
-button:hover{transform:scale(1.04)}
-h1{margin-top:0}
-small{color:#aaa}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101218;color:#fff;font-family:Arial,Helvetica,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 35%,#303746,#0e1015 70%);z-index:10}
+.card{width:min(520px,92vw);padding:30px;border:1px solid #4b5361;border-radius:22px;background:rgba(24,28,36,.96);box-shadow:0 25px 80px #0009;text-align:center}
+h1{margin:0 0 8px;font-size:36px}
+.sub{color:#aeb7c6;margin:0 0 25px}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+button,input{font:inherit;border-radius:12px;border:1px solid #566071}
+button{padding:13px 18px;background:#f0f2f5;color:#111;font-weight:800;cursor:pointer}
+button:hover{transform:translateY(-1px)}
+button.secondary{background:#2b313d;color:#fff}
+input{padding:13px 15px;background:#141820;color:#fff;outline:none;width:220px;text-transform:uppercase;text-align:center;letter-spacing:3px}
+#roomBox{margin:20px 0;padding:18px;border-radius:15px;background:#151922;border:1px solid #3e4655}
+.code{font-size:35px;font-weight:900;letter-spacing:8px;color:#fff}
+.hint{font-size:13px;color:#8993a4;margin-top:8px}
 .hidden{display:none!important}
+#hud{position:fixed;top:14px;left:14px;right:14px;z-index:5;display:flex;justify-content:space-between;gap:10px;pointer-events:none}
+.hudBox{background:#11151dcc;border:1px solid #424957;border-radius:12px;padding:9px 13px;font-weight:800;box-shadow:0 8px 25px #0005}
+#players{position:fixed;left:14px;top:62px;z-index:5;background:#11151dcc;border:1px solid #424957;border-radius:12px;padding:9px 12px;font-size:13px;min-width:155px}
+.playerLine{margin:4px 0;color:#cbd3df}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+#status{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:5;background:#11151dcc;border:1px solid #424957;border-radius:12px;padding:8px 13px;color:#bac3d0;font-size:13px}
+.big{font-size:19px}
 </style>
 </head>
 <body>
-<div id="game"><canvas id="c"></canvas></div>
-<div id="hud"><span>🥔 Papa: <b id="score">0</b></span><span>❤️ <b id="hp">3</b></span><span>🍭 Paletas: <b id="kills">0</b></span></div>
+<canvas id="game"></canvas>
 
-<div id="start"><div class="panel">
-<h1>🥔 PAPA VS PALETAS 🍭</h1>
-<p>¡La papa tiene que acabar con todas las paletas!</p>
-<p>Muévete con <b>WASD</b> o <b>←↑↓→</b><br>Apunta con el mouse y haz clic para lanzar papas.</p>
-<button id="play">JUGAR</button>
-</div></div>
+<div id="hud" class="hidden">
+  <div class="hudBox">🥔 Kills: <span id="kills">0</span></div>
+  <div class="hudBox">❤️ <span id="hp">3</span> &nbsp; 👥 <span id="count">1</span></div>
+</div>
+<div id="players" class="hidden"></div>
+<div id="status" class="hidden">Conectando...</div>
 
-<div id="over" class="hidden"><div class="panel">
-<h1>💥 ¡La papa perdió!</h1>
-<p>Puntuación: <b id="finalScore">0</b></p>
-<button id="again">JUGAR DE NUEVO</button>
-</div></div>
+<div id="menu" class="screen">
+  <div class="card">
+    <h1>🥔 Papa vs Paletas 🍭</h1>
+    <p class="sub">Multijugador online — crea una sala y pásales el código a tus amigos.</p>
+    <div class="row">
+      <button id="createBtn">CREAR SALA</button>
+      <button id="showJoinBtn" class="secondary">UNIRME</button>
+    </div>
+    <div id="joinBox" class="hidden" style="margin-top:20px">
+      <input id="codeInput" maxlength="6" placeholder="CÓDIGO">
+      <button id="joinBtn">ENTRAR</button>
+    </div>
+    <p class="hint" style="margin-top:22px">WASD / flechas para moverte · mouse + clic para lanzar papas</p>
+  </div>
+</div>
+
+<div id="lobby" class="screen hidden">
+  <div class="card">
+    <h1>🎮 Sala creada</h1>
+    <p class="sub">Comparte este código con tus amigos:</p>
+    <div id="roomBox">
+      <div class="code" id="roomCode">------</div>
+      <div class="hint">Tus amigos deben escribir este código en «UNIRME».</div>
+    </div>
+    <p id="lobbyPlayers" class="big">👥 1 jugador conectado</p>
+    <button id="startBtn">EMPEZAR PARTIDA</button>
+    <p class="hint">El creador de la sala controla el mundo y las paletas.</p>
+  </div>
+</div>
+
+<div id="error" class="screen hidden">
+  <div class="card">
+    <h1>⚠️ No se pudo conectar</h1>
+    <p id="errorText" class="sub"></p>
+    <button id="backBtn">VOLVER</button>
+  </div>
+</div>
 
 <script>
-const canvas=document.getElementById("c"),ctx=canvas.getContext("2d");
-let W,H,playing=false,score=0,kills=0,hp=3;
-let keys={},mouse={x:0,y:0,down:false},shots=[],enemies=[],particles=[];
-let player={x:0,y:0,r:25,speed:5,cool:0};
+/*
+  PAPA VS PALETAS — MULTIJUGADOR
+  --------------------------------
+  Red: PeerJS/WebRTC.
+  El creador de la sala actúa como host: mantiene enemigos, balas,
+  posiciones y puntuaciones, y manda el estado a los demás jugadores.
+  No hace falta Firebase ni un servidor propio para esta versión.
+*/
 
-function resize(){W=canvas.width=innerWidth;H=canvas.height=innerHeight;if(!playing){player.x=W/2;player.y=H/2}}
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+let W=innerWidth,H=innerHeight;
+function resize(){W=canvas.width=innerWidth;H=canvas.height=innerHeight}
 addEventListener("resize",resize);resize();
-addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
+
+const COLORS=["#63b3ff","#ff6680","#9be564","#c58cff","#ffc857","#58e0d0","#ff9d5c","#e7edf5"];
+let peer=null,host=false,roomCode="",myId="",connections=[];
+let gameStarted=false,last=performance.now(),spawnTimer=0;
+let keys={},mouse={x:W/2,y:H/2,down:false};
+let localPlayers={},remoteState={players:{},enemies:[],bullets:[]};
+let localInput={x:0,y:0,shoot:false};
+
+const menu=document.getElementById("menu");
+const lobby=document.getElementById("lobby");
+const errorScreen=document.getElementById("error");
+const hud=document.getElementById("hud");
+const playersUI=document.getElementById("players");
+const statusUI=document.getElementById("status");
+
+function show(el){el.classList.remove("hidden")}
+function hide(el){el.classList.add("hidden")}
+function setStatus(t){statusUI.textContent=t}
+
+addEventListener("keydown",e=>{
+  keys[e.key.toLowerCase()]=true;
+  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(e.key.toLowerCase()))e.preventDefault();
+});
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 canvas.addEventListener("mousemove",e=>{mouse.x=e.clientX;mouse.y=e.clientY});
 canvas.addEventListener("mousedown",()=>mouse.down=true);
 addEventListener("mouseup",()=>mouse.down=false);
 
+function randomCode(){
+  const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s="";
+  for(let i=0;i<6;i++)s+=chars[Math.floor(Math.random()*chars.length)];
+  return s;
+}
+function uid(){return Math.random().toString(36).slice(2,10)}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+
+function resetLocal(){
+  myId=uid();
+  localPlayers={};
+  remoteState={players:{},enemies:[],bullets:[]};
+  localPlayers[myId]={id:myId,name:"Tú",x:W/2,y:H/2,hp:3,kills:0,color:COLORS[0]};
+}
+
+function createRoom(){
+  resetLocal();
+  host=true;
+  roomCode=randomCode();
+  const peerId="papa-"+roomCode;
+  setStatus("Creando sala...");
+  peer=new Peer(peerId,{debug:0});
+  peer.on("open",()=>{
+    document.getElementById("roomCode").textContent=roomCode;
+    document.getElementById("lobbyPlayers").textContent="👥 1 jugador conectado";
+    hide(menu);show(lobby);
+    setStatus("Sala lista");
+  });
+  peer.on("connection",conn=>{
+    connections.push(conn);
+    setupHostConnection(conn);
+  });
+  peer.on("error",err=>{
+    if(err.type==="unavailable-id"){
+      roomCode=randomCode();
+      try{peer.destroy()}catch(e){}
+      createRoom();
+      return;
+    }
+    showError("Error de conexión: "+err.type);
+  });
+}
+
+function setupHostConnection(conn){
+  conn.on("open",()=>{
+    conn.send({type:"welcome",hostId:myId});
+    conn.on("data",data=>hostReceive(conn,data));
+    conn.on("close",()=>removeConnection(conn));
+    sendLobby();
+  });
+  conn.on("error",()=>removeConnection(conn));
+}
+
+function hostReceive(conn,data){
+  if(!data||typeof data!=="object")return;
+  if(data.type==="join"){
+    if(Object.keys(localPlayers).length>=8){
+      conn.send({type:"full"});
+      conn.close();
+      return;
+    }
+    const id=data.id||uid();
+    const index=Object.keys(localPlayers).length;
+    localPlayers[id]={
+      id,name:(String(data.name||"Jugador")).slice(0,14),
+      x:rand(80,W-80),y:rand(100,H-80),hp:3,kills:0,color:COLORS[index%COLORS.length]
+    };
+    conn.playerId=id;
+    conn.send({type:"assigned",id,room:roomCode});
+    sendLobby();
+    broadcast({type:"state",state:makeState()});
+  }
+  if(data.type==="input"&&conn.playerId&&localPlayers[conn.playerId]){
+    localPlayers[conn.playerId].ix=clamp(Number(data.x)||0,-1,1);
+    localPlayers[conn.playerId].iy=clamp(Number(data.y)||0,-1,1);
+    if(data.shoot)hostShoot(localPlayers[conn.playerId]);
+  }
+}
+
+function removeConnection(conn){
+  const id=conn.playerId;
+  connections=connections.filter(c=>c!==conn);
+  if(id&&localPlayers[id])delete localPlayers[id];
+  if(host)sendLobby();
+}
+
+function sendLobby(){
+  const n=Object.keys(localPlayers).length;
+  document.getElementById("lobbyPlayers").textContent="👥 "+n+" jugador"+(n===1?"":"es")+" conectado"+(n===1?"":"s");
+  broadcast({type:"lobby",count:n});
+}
+function broadcast(msg){
+  for(const c of connections)if(c.open)try{c.send(msg)}catch(e){}
+}
+
+function joinRoom(){
+  const code=document.getElementById("codeInput").value.trim().toUpperCase();
+  if(!/^[A-Z0-9]{6}$/.test(code)){showError("El código debe tener 6 caracteres.");return}
+  resetLocal();
+  host=false;roomCode=code;
+  setStatus("Conectando a la sala...");
+  peer=new Peer(undefined,{debug:0});
+  peer.on("open",id=>{
+    myId=id;
+    const conn=peer.connect("papa-"+roomCode,{reliable:true});
+    connections=[conn];
+    conn.on("open",()=>{
+      conn.send({type:"join",id:myId,name:"Jugador"});
+      setStatus("Conectado. Esperando al creador...");
+    });
+    conn.on("data",data=>guestReceive(conn,data));
+    conn.on("close",()=>showError("El creador cerró la sala."));
+    conn.on("error",()=>showError("Se perdió la conexión con la sala."));
+  });
+  peer.on("error",err=>{
+    if(err.type==="peer-unavailable")showError("No existe esa sala o el creador ya salió.");
+    else showError("No se pudo conectar: "+err.type);
+  });
+}
+
+function guestReceive(conn,data){
+  if(!data)return;
+  if(data.type==="full"){showError("La sala está llena (máximo 8 jugadores).");return}
+  if(data.type==="assigned"){myId=data.id;showGame()}
+  if(data.type==="lobby")setStatus("Jugadores conectados: "+data.count);
+  if(data.type==="start")showGame();
+  if(data.type==="state"){
+    remoteState=data.state;
+    if(remoteState.players[myId])localPlayers[myId]=remoteState.players[myId];
+    updatePlayersUI(remoteState.players);
+  }
+}
+
+function startMatch(){
+  if(!host)return;
+  gameStarted=true;
+  showGame();
+  broadcast({type:"start"});
+}
+
+function showGame(){
+  gameStarted=true;
+  hide(menu);hide(lobby);hide(errorScreen);
+  show(hud);show(playersUI);show(statusUI);
+  setStatus(host?"Eres el HOST · sala "+roomCode:"Sala "+roomCode+" · conectado");
+  last=performance.now();
+}
+
+function showError(text){
+  hide(menu);hide(lobby);hide(hud);hide(playersUI);
+  document.getElementById("errorText").textContent=text;
+  show(errorScreen);
+}
+document.getElementById("createBtn").onclick=createRoom;
+document.getElementById("showJoinBtn").onclick=()=>document.getElementById("joinBox").classList.toggle("hidden");
+document.getElementById("joinBtn").onclick=joinRoom;
+document.getElementById("startBtn").onclick=startMatch;
+document.getElementById("backBtn").onclick=()=>location.reload();
+
 function rand(a,b){return Math.random()*(b-a)+a}
-function spawn(){
- let side=Math.floor(Math.random()*4),x,y;
- if(side===0){x=rand(0,W);y=-40}else if(side===1){x=W+40;y=rand(0,H)}
- else if(side===2){x=rand(0,W);y=H+40}else{x=-40;y=rand(0,H)}
- enemies.push({x,y,r:23,s:rand(1.1,2.1)+kills*.015,h:1,rot:rand(0,7)});
-}
-function burst(x,y,n=12){
- for(let i=0;i<n;i++)particles.push({x,y,vx:rand(-4,4),vy:rand(-4,4),life:rand(20,40),r:rand(2,5)});
-}
-function shoot(){
- if(player.cool>0)return;
- let a=Math.atan2(mouse.y-player.y,mouse.x-player.x);
- shots.push({x:player.x+Math.cos(a)*28,y:player.y+Math.sin(a)*28,vx:Math.cos(a)*10,vy:Math.sin(a)*10,r:8});
- player.cool=10;
-}
-function update(){
- if(!playing)return;
- let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
- let dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
- if(dx||dy){let l=Math.hypot(dx,dy);player.x+=dx/l*player.speed;player.y+=dy/l*player.speed}
- player.x=Math.max(28,Math.min(W-28,player.x));player.y=Math.max(28,Math.min(H-28,player.y));
- if(mouse.down)shoot(); if(player.cool>0)player.cool--;
- if(Math.random()<.025+Math.min(kills*.0004,.018))spawn();
 
- shots.forEach(s=>{s.x+=s.vx;s.y+=s.vy});
- shots=shots.filter(s=>s.x>-30&&s.x<W+30&&s.y>-30&&s.y<H+30);
+function inputVector(){
+  let x=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+  let y=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+  if(x||y){let l=Math.hypot(x,y);x/=l;y/=l}
+  return{x,y}
+}
 
- for(let e of enemies){
-  let a=Math.atan2(player.y-e.y,player.x-e.x);e.x+=Math.cos(a)*e.s;e.y+=Math.sin(a)*e.s;e.rot+=.03;
-  if(Math.hypot(player.x-e.x,player.y-e.y)<player.r+e.r){
-   e.dead=true;hp--;burst(player.x,player.y,18);
-   if(hp<=0)endGame();
+function hostShoot(p){
+  if(!p||p.shootCd>0)return;
+  const target={x:mouse.x,y:mouse.y};
+  let a=Math.atan2(target.y-p.y,target.x-p.x);
+  if(p===localPlayers[myId]&&(!mouse.x&&!mouse.y))a=0;
+  bullets.push({x:p.x+Math.cos(a)*25,y:p.y+Math.sin(a)*25,
+    vx:Math.cos(a)*10,vy:Math.sin(a)*10,r:7,owner:p.id});
+  p.shootCd=9;
+}
+
+let enemies=[],bullets=[],particles=[];
+
+function spawnEnemy(){
+  const side=Math.floor(Math.random()*4);
+  let x,y;
+  if(side===0){x=rand(0,W);y=-35}
+  else if(side===1){x=W+35;y=rand(0,H)}
+  else if(side===2){x=rand(0,W);y=H+35}
+  else{x=-35;y=rand(0,H)}
+  enemies.push({id:uid(),x,y,r:21,s:1.1+Math.random()*1.1+Object.keys(localPlayers).length*.04});
+}
+
+function hostTick(dt){
+  const ps=Object.values(localPlayers);
+  for(const p of ps){
+    const ix=p.id===myId?inputVector().x:(p.ix||0);
+    const iy=p.id===myId?inputVector().y:(p.iy||0);
+    const speed=5.2;
+    p.x=clamp(p.x+ix*speed,p.r||25,W-(p.r||25));
+    p.y=clamp(p.y+iy*speed,p.r||25,H-(p.r||25));
+    p.shootCd=Math.max(0,(p.shootCd||0)-1);
   }
- }
- for(let s of shots)for(let e of enemies){
-  if(e.dead)continue;
-  if(Math.hypot(s.x-e.x,s.y-e.y)<s.r+e.r){
-   e.dead=true;s.dead=true;kills++;score+=10;burst(e.x,e.y,18);
+
+  const local=inputVector();
+  if(mouse.down)hostShoot(localPlayers[myId]);
+
+  spawnTimer-=dt;
+  const targetRate=Math.max(.22,.75-Object.keys(localPlayers).length*.04-enemies.length*.003);
+  if(spawnTimer<=0&&enemies.length<35){spawnEnemy();spawnTimer=targetRate}
+
+  for(const e of enemies){
+    let target=null,best=Infinity;
+    for(const p of ps){
+      if(p.hp<=0)continue;
+      const d=dist(e,p);if(d<best){best=d;target=p}
+    }
+    if(target){
+      const a=Math.atan2(target.y-e.y,target.x-e.x);
+      e.x+=Math.cos(a)*e.s;e.y+=Math.sin(a)*e.s;
+      if(dist(e,target)<e.r+(target.r||25)){
+        target.hp--;
+        burst(target.x,target.y,14);
+        e.dead=true;
+        if(target.hp<=0){
+          target.hp=3;
+          target.x=rand(70,W-70);target.y=rand(100,H-70);
+        }
+      }
+    }
   }
- }
- enemies=enemies.filter(e=>!e.dead);
- shots=shots.filter(s=>!s.dead);
- particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.08;p.life--});
- particles=particles.filter(p=>p.life>0);
- document.getElementById("score").textContent=score;
- document.getElementById("kills").textContent=kills;
- document.getElementById("hp").textContent=hp;
+
+  for(const b of bullets){
+    b.x+=b.vx;b.y+=b.vy;
+    for(const e of enemies){
+      if(e.dead)continue;
+      if(Math.hypot(b.x-e.x,b.y-e.y)<b.r+e.r){
+        e.dead=true;b.dead=true;
+        const p=localPlayers[b.owner];
+        if(p)p.kills=(p.kills||0)+1;
+        burst(e.x,e.y,18);
+      }
+    }
+  }
+  bullets=bullets.filter(b=>!b.dead&&b.x>-50&&b.x<W+50&&b.y>-50&&b.y<H+50);
+  enemies=enemies.filter(e=>!e.dead);
+
+  const state=makeState();
+  remoteState=state;
+  updatePlayersUI(state.players);
+  broadcast({type:"state",state});
 }
-function draw(){
- ctx.clearRect(0,0,W,H);
- ctx.strokeStyle="rgba(255,255,255,.035)";ctx.lineWidth=1;
- for(let x=0;x<W;x+=50){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
- for(let y=0;y<H;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
 
- for(let p of particles){ctx.globalAlpha=p.life/40;ctx.fillStyle="#f4b942";ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+function makeState(){
+  const players={};
+  for(const p of Object.values(localPlayers)){
+    players[p.id]={id:p.id,name:p.name,x:p.x,y:p.y,hp:p.hp,kills:p.kills||0,color:p.color};
+  }
+  return{players,enemies:enemies.map(e=>({...e})),bullets:bullets.map(b=>({...b}))};
+}
 
- for(let s of shots){
-  ctx.font="22px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("🥔",s.x,s.y);
- }
- for(let e of enemies){
-  ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.rot);
-  ctx.fillStyle="#ff4d6d";ctx.beginPath();ctx.roundRect(-9,-27,18,54,9);ctx.fill();
-  ctx.fillStyle="#f6c453";ctx.beginPath();ctx.arc(0,0,18,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle="#222";ctx.beginPath();ctx.arc(-6,-4,2.5,0,Math.PI*2);ctx.arc(6,-4,2.5,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle="#222";ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,3,8,0,Math.PI);ctx.stroke();
+function guestTick(){
+  const v=inputVector();
+  const conn=connections[0];
+  if(conn&&conn.open){
+    conn.send({type:"input",x:v.x,y:v.y,shoot:mouse.down});
+  }
+  if(remoteState.players[myId]){
+    localPlayers[myId]=remoteState.players[myId];
+  }
+  updatePlayersUI(remoteState.players);
+}
+
+function updatePlayersUI(players){
+  const arr=Object.values(players||{});
+  document.getElementById("count").textContent=arr.length;
+  const me=players?.[myId];
+  document.getElementById("kills").textContent=me?.kills||0;
+  document.getElementById("hp").textContent=me?.hp??3;
+  playersUI.innerHTML="<b>👥 Jugadores</b>"+arr.map(p=>
+    `<div class="playerLine"><span class="dot" style="background:${p.color}"></span>${escapeHtml(p.name||"Jugador")} — ${p.kills||0} 🏆</div>`
+  ).join("");
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+function burst(x,y,n){
+  for(let i=0;i<n;i++)particles.push({x,y,vx:rand(-4,4),vy:rand(-4,4),life:rand(20,40),r:rand(2,5)});
+}
+
+function drawPlayer(p,isMe){
+  ctx.save();ctx.translate(p.x,p.y);
+  const a=isMe?Math.atan2(mouse.y-p.y,mouse.x-p.x):0;
+  if(isMe)ctx.rotate(a);
+  ctx.fillStyle=p.color||"#fff";
+  ctx.globalAlpha=.22;
+  ctx.beginPath();ctx.arc(0,0,31,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+  // potato body
+  ctx.fillStyle="#c99558";ctx.beginPath();ctx.ellipse(0,0,23,27,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#8d613a";ctx.beginPath();ctx.arc(-8,-7,2,0,Math.PI*2);ctx.arc(9,5,2,0,Math.PI*2);ctx.arc(3,-13,1.7,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#222";ctx.beginPath();ctx.arc(-7,-3,2.5,0,Math.PI*2);ctx.arc(7,-3,2.5,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle="#222";ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,2,8,0,Math.PI);ctx.stroke();
+  if(isMe){ctx.fillStyle="#fff";ctx.font="bold 11px Arial";ctx.textAlign="center";ctx.fillText("TÚ",0,-35)}
   ctx.restore();
- }
- ctx.save();ctx.translate(player.x,player.y);
- let a=Math.atan2(mouse.y-player.y,mouse.x-player.x);ctx.rotate(a);
- ctx.font="48px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("🥔",0,0);
- ctx.restore();
+}
 
- requestAnimationFrame(loop);
+function drawLollipop(e){
+  ctx.save();ctx.translate(e.x,e.y);
+  ctx.strokeStyle="#e8e8e8";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,12);ctx.lineTo(0,34);ctx.stroke();
+  ctx.fillStyle="#ff5d76";ctx.beginPath();ctx.arc(0,0,20,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle="#ff9bb0";ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,13,.4,5.2);ctx.stroke();
+  ctx.fillStyle="#17191f";ctx.beginPath();ctx.arc(-6,-3,2.5,0,Math.PI*2);ctx.arc(6,-3,2.5,0,Math.PI*2);ctx.fill();
+  ctx.restore();
 }
-function loop(){update();draw()}
-function startGame(){
- score=0;kills=0;hp=3;shots=[];enemies=[];particles=[];playing=true;
- player.x=W/2;player.y=H/2;
- document.getElementById("start").classList.add("hidden");
- document.getElementById("over").classList.add("hidden");
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle="#171a21";ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle="rgba(255,255,255,.035)";ctx.lineWidth=1;
+  for(let x=0;x<W;x+=50){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
+  for(let y=0;y<H;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+
+  const state=host?makeState():remoteState;
+  for(const b of state.bullets||[]){
+    ctx.font="22px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("🥔",b.x,b.y);
+  }
+  for(const e of state.enemies||[])drawLollipop(e);
+  for(const p of Object.values(state.players||{}))drawPlayer(p,p.id===myId);
+
+  for(const p of particles){
+    ctx.globalAlpha=p.life/40;ctx.fillStyle="#f2c15b";ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();
+  }
+  ctx.globalAlpha=1;
 }
-function endGame(){playing=false;document.getElementById("finalScore").textContent=score;document.getElementById("over").classList.remove("hidden")}
-document.getElementById("play").onclick=startGame;
-document.getElementById("again").onclick=startGame;
-loop();
+
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(gameStarted){
+    if(host)hostTick(dt);else guestTick();
+    particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.08;p.life--});
+    particles=particles.filter(p=>p.life>0);
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>
